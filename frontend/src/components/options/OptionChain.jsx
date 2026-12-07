@@ -48,21 +48,6 @@ export default function OptionChain({ chainData, guidance }) {
   const { strikes = {}, atm = 0 } = chainData;
   const strikeSignals = guidance?.strikeSignals || {};
 
-  const highlightedStrikes = useMemo(() => {
-    const set = new Set();
-    (guidance?.opportunities || []).forEach((op) => {
-      if (op.strike) set.add(op.strike);
-      if (op.pe_strike) set.add(op.pe_strike);
-    });
-    (guidance?.spikeAlerts || []).forEach((a) => set.add(a.strike));
-    return set;
-  }, [guidance]);
-
-  const spikeKeys = useMemo(
-    () => new Set((guidance?.spikeAlerts || []).map((a) => `${a.strike}-${a.type}`)),
-    [guidance]
-  );
-
   const sortedStrikes = useMemo(
     () => Object.keys(strikes).map(Number).sort((a, b) => b - a),
     [strikes]
@@ -103,18 +88,13 @@ export default function OptionChain({ chainData, guidance }) {
           const peSig = strikeSignals[strike]?.pe;
 
           const isAtm = strike === atm;
-          const isHlt = highlightedStrikes.has(strike);
-          const ceSpike = spikeKeys.has(`${strike}-CE`);
-          const peSpike = spikeKeys.has(`${strike}-PE`);
 
           return (
             <div
               key={strike}
-              className={["opt-crow", isAtm ? "opt-crow--atm" : "", isHlt ? "opt-crow--hlt" : ""]
-                .filter(Boolean).join(" ")}
+              className={["opt-crow", isAtm ? "opt-crow--atm" : ""].filter(Boolean).join(" ")}
             >
               <span className="opt-cell opt-cell--signal">
-                {ceSpike && <span className="opt-spike-badge" title="OI spike">⚡</span>}
                 <SignalBadge cls={ceSig?.css} label={ceSig?.label} />
                 {ceSig?.oi_chg_pct != null && (
                   <span className={`opt-oi-chg ${ceSig.oi_chg_pct >= 0 ? "up" : "dn"}`}>
@@ -159,7 +139,6 @@ export default function OptionChain({ chainData, guidance }) {
               </span>
 
               <span className="opt-cell opt-cell--signal">
-                {peSpike && <span className="opt-spike-badge" title="OI spike">⚡</span>}
                 <SignalBadge cls={peSig?.css} label={peSig?.label} />
                 {peSig?.oi_chg_pct != null && (
                   <span className={`opt-oi-chg ${peSig.oi_chg_pct >= 0 ? "up" : "dn"}`}>

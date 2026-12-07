@@ -3,8 +3,12 @@ decision_log.py — the engine's DIARY.
 
 Every 5-minute decision is saved in option_decision_log together with the
 NIFTY level at that moment. Later (15 / 30 / 60 minutes after) a background
-step fills in what NIFTY actually did, so after a few weeks you can see which
-rules really worked:  GET /options/decisions/stats
+step fills in what NIFTY actually did, so after a few weeks you can see how
+often the bias was right:  GET /options/decisions/stats
+
+REMOVED in this version: opportunity / spike statistics (those features are gone).
+The `opportunities` and `spike_alerts` columns stay in the table (nullable) so no
+migration is needed; they are simply no longer written, and old rows still read back.
 """
 
 import json
@@ -43,8 +47,6 @@ def save_decision(db: Session, result: dict) -> None:
             "readings": result.get("readings"),
         }),
         signals=_jsonable(result.get("signals")),
-        opportunities=_jsonable(result.get("opportunities")),
-        spike_alerts=_jsonable(result.get("spike_alerts")),
         created_at=datetime.utcnow(),
     )
     try:
@@ -124,7 +126,6 @@ def _row_dict(r: OptionDecisionLog) -> dict:
         "raw_score": r.raw_score, "raw_bias": r.raw_bias, "bias": r.bias,
         "pending_bias": r.pending_bias, "pending_count": r.pending_count,
         "confidence": r.confidence, "metrics": r.metrics, "signals": r.signals,
-        "opportunities": r.opportunities, "spike_alerts": r.spike_alerts,
         "spot_15m": f(r.spot_15m), "spot_30m": f(r.spot_30m), "spot_60m": f(r.spot_60m),
         "high_60m": f(r.high_60m), "low_60m": f(r.low_60m), "outcome_done": r.outcome_done,
     }
@@ -171,43 +172,10 @@ def get_stats(db: Session, days: int, now: datetime) -> dict:
         s["avg_move_30m_pct"] = round(s["sum_move"] / s["count"], 3) if s["count"] else None
         del s["sum_move"]
 
-    seen = set()
-    opp_stats: Dict[str, dict] = {}
-    conf_stats: Dict[str, dict] = {}
-    for r in rows:
-        if not r.outcome_done or r.high_60m is None or r.low_60m is None:
-            continue
-        hi, lo = float(r.high_60m), float(r.low_60m)
-        for o in (r.opportunities or []):
-            key = (r.decided_at.date(), o.get("type"), o.get("strike"), o.get("pe_strike"))
-            if key in seen:
-                continue            # count each opportunity once per day (first time shown)
-            seen.add(key)
-            t, k = o.get("type"), o.get("strike")
-            if t == "SELL CE":
-                held = hi < k
-            elif t == "SELL PE":
-                held = lo > k
-            elif t == "STRANGLE":
-                held = hi < k and lo > o.get("pe_strike")
-            else:
-                continue
-            for bucket, name in ((opp_stats, t),
-                                 (conf_stats, "<65" if o["confidence"] < 65 else "65-79" if o["confidence"] < 80 else "80+")):
-                s = bucket.setdefault(name, {"count": 0, "held": 0})
-                s["count"] += 1
-                s["held"] += 1 if held else 0
-    for bucket in (opp_stats, conf_stats):
-        for s in bucket.values():
-            s["hold_rate_pct"] = round(s["held"] / s["count"] * 100, 1) if s["count"] else None
-
     return {
         "days": days,
         "decisions_total": len(rows),
         "bias_accuracy_30m": bias_stats,
-        "opportunities_held_60m": opp_stats,
-        "by_confidence": conf_stats,
         "note": ("Bias hit = NIFTY moved the predicted way 30 min later (NEUTRAL: moved < "
-                 f"{NEUTRAL_HIT_PCT}%). Opportunity 'held' = NIFTY never crossed the sold strike "
-                 "within 60 min."),
+                 f"{NEUTRAL_HIT_PCT}%)."),
     }

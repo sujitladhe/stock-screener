@@ -16,10 +16,13 @@ Routes (all under /options):
 Background tasks (started by startup()):
   * broadcast loop  - every 1.5 s pushes the live chain + latest guidance to browsers
   * recorder loop   - every minute (market hours): stores a 1-minute snapshot
-                      (memory + DB), scans for fake spikes; every 5th minute runs the
-                      full guidance decision, saves it to the decision log and fills in
-                      outcomes of earlier decisions. Also does the daily 09:05 rollover
-                      and the after-close EOD save / old-data cleanup.
+                      (memory + DB); every 5th minute runs the full guidance decision,
+                      saves it to the decision log and fills in outcomes of earlier
+                      decisions. Also does the daily 09:05 rollover and the after-close
+                      EOD save / old-data cleanup.
+
+REMOVED in this version: the per-minute spike scan (engine.update_spikes) and
+the opportunity / spike counts in the decision log line.
 """
 
 import asyncio
@@ -189,7 +192,7 @@ async def _recorder_tick(db_factory) -> None:
         stream.update_guidance(engine.result)
         return
 
-    # 2) market hours: record a 1-minute snapshot, scan spikes, decide every 5th minute
+    # 2) market hours: record a 1-minute snapshot, decide every 5th minute
     if _is_market_open(now):
         snap = stream.get_snapshot()
         if _snapshot_is_fresh(snap):
@@ -211,14 +214,9 @@ async def _recorder_tick(db_factory) -> None:
                         logger.error(f"Could not save decision: {e}")
                     logger.info(
                         f"Decision {ts:%H:%M}: bias={result['bias']} (raw {result['raw_bias']}, "
-                        f"score {result['score']:+d}) pending={result['pending_bias']} "
-                        f"opps={len(result['opportunities'])} spikes={len(result['spike_alerts'])}"
+                        f"score {result['score']:+d}) pending={result['pending_bias']}"
                         if not result.get("warming_up") else
                         f"Decision {ts:%H:%M}: warming up - {result.get('message')}")
-                else:
-                    result = engine.update_spikes()
-                    if result is not None:
-                        stream.update_guidance(result)
         return
 
     # 3) after the close (weekdays, from 15:32): save EOD data once, purge old rows

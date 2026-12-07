@@ -590,3 +590,21 @@
   --opt-ce-bg: rgba(37, 99, 235, 0.06);
   --opt-pe-bg: rgba(217, 119, 6, 0.06);
 }
+
+/* ── Strike window picker ────────────────────────────────────── */
+.opt-width-picker {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.78rem;
+  color: var(--muted);
+}
+.opt-width-picker select {
+  background: var(--panel, #151922);
+  color: var(--text, #e8eaf0);
+  border: 1px solid var(--line, #2a2f3a);
+  border-radius: 6px;
+  padding: 3px 8px;
+  font: inherit;
+  cursor: pointer;
+}

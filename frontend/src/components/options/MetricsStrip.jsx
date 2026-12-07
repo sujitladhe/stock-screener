@@ -1,36 +1,40 @@
 /**
- * MetricsStrip — top row of 7 stat cards.
+ * MetricsStrip — top row of stat cards.
  * Props: { metrics, guidance, isConnected }
+ *
+ * All OI figures, PCR, max pain and OI walls use only the selected ATM ± N strikes.
  */
+
+function fmtOI(v) {
+  if (!v) return "—";
+  if (v >= 1_00_00_000) return `${(v / 1_00_00_000).toFixed(2)}Cr`;
+  if (v >= 1_00_000)    return `${(v / 1_00_000).toFixed(2)}L`;
+  return v.toLocaleString("en-IN");
+}
 
 export default function MetricsStrip({ metrics, guidance, isConnected }) {
   if (!metrics) return (
     <div className="opt-metrics-strip">
-      {Array.from({ length: 7 }, (_, i) => (
+      {Array.from({ length: 6 }, (_, i) => (
         <div key={i} className="opt-mc opt-mc--loading" />
       ))}
     </div>
   );
 
   const {
-    spot, pcr, atmIv, ivSkew, expectedMove,
-    totalCeOI, totalPeOI, maxCeStrike, maxPeStrike,
+    spot, pcr,
+    maxCeStrike, maxPeStrike,
+    totalCeOI, totalPeOI, maxPain, width,
   } = metrics;
 
-  const maxPain = guidance?.maxPain || 0;
-
+  const pcrR = Math.round(pcr * 100) / 100;   // PCR shown to 2 decimals (0.889 -> 0.89)
   const pcrClass =
-    pcr < 0.85 ? "opt-mc--dn" : pcr > 1.15 ? "opt-mc--up" : "";
+    pcrR < 0.85 ? "opt-mc--dn" : pcrR > 1.15 ? "opt-mc--up" : "";
 
-  const skewClass =
-    ivSkew > 1.5 ? "opt-mc--dn" : ivSkew < -1.5 ? "opt-mc--up" : "";
-
-  function fmtOI(v) {
-    if (!v) return "—";
-    if (v >= 1_00_00_000) return `${(v / 1_00_00_000).toFixed(2)}Cr`;
-    if (v >= 1_00_000)    return `${(v / 1_00_000).toFixed(1)}L`;
-    return v.toLocaleString("en-IN");
-  }
+  const bandLabel = `ATM ±${width} strikes`;
+  // Which side is heavier inside the band (highlights the card border)
+  const ceClass = totalCeOI > totalPeOI ? "opt-mc--dn" : "";   // more calls = resistance
+  const peClass = totalPeOI > totalCeOI ? "opt-mc--up" : "";   // more puts = support
 
   const cards = [
     {
@@ -40,9 +44,21 @@ export default function MetricsStrip({ metrics, guidance, isConnected }) {
       cls:   isConnected ? "opt-mc--live" : "opt-mc--offline",
     },
     {
+      label: `CE OI (ATM±${width})`,
+      value: fmtOI(totalCeOI),
+      sub:   bandLabel,
+      cls:   ceClass,
+    },
+    {
+      label: `PE OI (ATM±${width})`,
+      value: fmtOI(totalPeOI),
+      sub:   bandLabel,
+      cls:   peClass,
+    },
+    {
       label: "PCR",
-      value: pcr.toFixed(3),
-      sub:   pcr < 0.85 ? "Bearish" : pcr > 1.15 ? "Bullish" : "Neutral",
+      value: pcrR.toFixed(2),
+      sub:   `${pcrR < 0.85 ? "Bearish" : pcrR > 1.15 ? "Bullish" : "Neutral"} · ±${width} strikes`,
       cls:   pcrClass,
     },
     {
@@ -54,27 +70,9 @@ export default function MetricsStrip({ metrics, guidance, isConnected }) {
       cls: "",
     },
     {
-      label: "ATM IV",
-      value: atmIv ? `${atmIv}%` : "—",
-      sub:   "Annualised",
-      cls:   "",
-    },
-    {
-      label: "IV SKEW",
-      value: ivSkew ? `${ivSkew > 0 ? "+" : ""}${ivSkew}` : "—",
-      sub:   ivSkew > 1.5 ? "Put-heavy" : ivSkew < -1.5 ? "Call-heavy" : "Balanced",
-      cls:   skewClass,
-    },
-    {
-      label: "EXPECTED MOVE",
-      value: expectedMove ? `±${expectedMove}` : "—",
-      sub:   "Daily (1-day)",
-      cls:   "",
-    },
-    {
       label: "OI WALLS",
       value: maxCeStrike ? `${maxCeStrike} / ${maxPeStrike}` : "—",
-      sub:   `${fmtOI(totalCeOI)} CE · ${fmtOI(totalPeOI)} PE`,
+      sub:   `Max CE / PE OI · ±${width} strikes`,
       cls:   "",
     },
   ];

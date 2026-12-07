@@ -6,7 +6,7 @@
 import MetricsStrip  from "../components/options/MetricsStrip";
 import OptionChain   from "../components/options/OptionChain";
 import GuidanceEngine from "../components/options/GuidanceEngine";
-import { useOptionStream } from "../components/options/useOptionStream";
+import { useOptionStream, WIDTH_OPTIONS } from "../components/options/useOptionStream";
 
 const LEGEND = [
   ["trap", "TRAP", "Call writers adding - resistance building (bearish)"],
@@ -18,13 +18,19 @@ const LEGEND = [
 ];
 
 export default function OptionsDashboard() {
-  const { chainData, metrics, guidance, isConnected, error } = useOptionStream();
+  const { chainData, metrics, guidance, isConnected, error, width, setWidth } = useOptionStream();
 
   return (
     <div className="opt-dashboard">
       <div className="opt-topbar">
         <span className="opt-topbar__title">Option Dashboard · NIFTY</span>
         <div className="opt-topbar__right">
+          <label className="opt-width-picker" title="Strikes shown above and below ATM">
+            <span>Strikes ± ATM</span>
+            <select value={width} onChange={(e) => setWidth(Number(e.target.value))}>
+              {WIDTH_OPTIONS.map((n) => <option key={n} value={n}>{n}</option>)}
+            </select>
+          </label>
           <span className={`opt-conn-dot ${isConnected ? "opt-conn-dot--on" : "opt-conn-dot--off"}`} />
           <span className="opt-conn-label">
             {isConnected ? "Live" : error ? "Error" : "Connecting…"}

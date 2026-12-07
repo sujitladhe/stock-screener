@@ -4,10 +4,13 @@
  * Returns: { chainData, metrics, guidance, isConnected, error }
  *
  * The chain (prices / OI) updates live. The guidance (bias, signals,
- * opportunities, per-strike OI labels) is produced by the server-side engine
- * every 5 minutes and is already smoothed and confirmed — the browser does not
- * recompute it. PCR / max pain / IV / skew / expected move shown in the metric
- * strip also come from the engine (smoothed) once it has a decision.
+ * per-strike OI change %) is produced by the server-side engine every
+ * 5 minutes and is already smoothed and confirmed — the browser does not
+ * recompute it.
+ *
+ * Strike window: the user picks 5 / 10 / 15 / 20 strikes above and below ATM.
+ * The chain, PCR, max pain, OI walls and CE/PE OI totals are all computed on
+ * that window only. Removed: spike alerts and selling opportunities.
  */
 
 import { useEffect, useRef, useState, useCallback } from "react";
@@ -15,8 +18,45 @@ import { useEffect, useRef, useState, useCallback } from "react";
 const WS_URL = `${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/options/ws`;
 const RECONNECT_DELAY = 3000;
 const PING_INTERVAL   = 20000;
+const STRIKE_STEP = 50;
+export const WIDTH_OPTIONS = [5, 10, 15, 20];   // strikes above AND below ATM
+const WIDTH_KEY = "opt.strikeWidth";
 
-function computeMetrics(strikes, spot) {
+function loadWidth() {
+  try {
+    const v = Number(localStorage.getItem(WIDTH_KEY));
+    return WIDTH_OPTIONS.includes(v) ? v : 10;
+  } catch (_) { return 10; }
+}
+
+/** Keep only ATM +/- width strikes. */
+function filterStrikes(strikes, atm, width) {
+  if (!atm) return strikes;
+  const maxDist = width * STRIKE_STEP;
+  const out = {};
+  Object.keys(strikes).forEach((k) => {
+    if (Math.abs(Number(k) - atm) <= maxDist) out[k] = strikes[k];
+  });
+  return out;
+}
+
+/** Max pain over the given strikes only. */
+function calcMaxPain(strikes) {
+  const list = Object.keys(strikes).map(Number).sort((a, b) => a - b);
+  let best = 0, bestPay = Infinity;
+  list.forEach((K) => {
+    let pay = 0;
+    list.forEach((s) => {
+      const e = strikes[s] || strikes[String(s)];
+      pay += (e?.ce?.oi || 0) * Math.max(K - s, 0) + (e?.pe?.oi || 0) * Math.max(s - K, 0);
+    });
+    if (pay < bestPay) { bestPay = pay; best = K; }
+  });
+  return best;
+}
+
+/** All figures are computed on the (already filtered) strikes only. */
+function computeMetrics(strikes, spot, width) {
   let totalCeOI = 0, totalPeOI = 0;
   let maxCeOI = 0, maxPeOI = 0;
   let maxCeStrike = 0, maxPeStrike = 0;
@@ -36,8 +76,8 @@ function computeMetrics(strikes, spot) {
   const pcr = totalCeOI > 0 ? +(totalPeOI / totalCeOI).toFixed(3) : 1.0;
 
   return {
-    spot, pcr, maxPain: 0, atmIv: 0, ivSkew: 0, expectedMove: 0,
-    totalCeOI, totalPeOI, maxCeStrike, maxPeStrike,
+    spot, pcr, maxPain: calcMaxPain(strikes), atmIv: 0, ivSkew: 0, expectedMove: 0,
+    totalCeOI, totalPeOI, maxCeStrike, maxPeStrike, maxCeOI, maxPeOI, width,
   };
 }
 
@@ -55,8 +95,6 @@ function mapGuidance(g) {
     biasSince:     g.bias_since,
     signals:       g.signals       || [],
     flags:         g.flags         || [],
-    opportunities: g.opportunities || [],
-    spikeAlerts:   g.spike_alerts  || [],
     strikeSignals: g.strike_signals || {},
     pcr:           g.pcr,
     maxPain:       g.max_pain,
@@ -70,6 +108,10 @@ function mapGuidance(g) {
 }
 
 export function useOptionStream() {
+  const [width, setWidthState] = useState(loadWidth);
+  const widthRef = useRef(width);
+  const lastRef  = useRef(null);      // last raw WebSocket message, to re-filter instantly
+
   const [chainData,    setChainData]    = useState({ strikes: {}, expiry: null, atm: 0 });
   const [metrics,      setMetrics]      = useState(null);
   const [guidance,     setGuidance]     = useState(null);
@@ -79,6 +121,34 @@ export function useOptionStream() {
   const wsRef        = useRef(null);
   const pingRef      = useRef(null);
   const reconnectRef = useRef(null);
+
+  const applyData = useCallback((data, w) => {
+    const spot = data.spot || 0;
+    const atm  = data.atm || (spot ? Math.round(spot / 50) * 50 : 0);
+    const strikes = filterStrikes(data.strikes || {}, atm, w);
+
+    setChainData({ strikes, expiry: data.expiry, atm, connected: data.connected });
+
+    // PCR, max pain, OI walls and OI totals come from the selected strikes only.
+    // ATM IV / skew / expected move are ATM-based, so they come from the engine.
+    const base = computeMetrics(strikes, spot, w);
+    const g = data.guidance;
+    if (g && !g.warming_up) {
+      if (g.atm_iv != null)        base.atmIv = g.atm_iv;
+      if (g.iv_skew != null)       base.ivSkew = g.iv_skew;
+      if (g.expected_move != null) base.expectedMove = g.expected_move;
+    }
+    setMetrics(base);
+    if (g) setGuidance(mapGuidance(g));
+  }, []);
+
+  const setWidth = useCallback((w) => {
+    if (!WIDTH_OPTIONS.includes(w)) return;
+    widthRef.current = w;
+    setWidthState(w);
+    try { localStorage.setItem(WIDTH_KEY, String(w)); } catch (_) {}
+    if (lastRef.current) applyData(lastRef.current, w);   // refresh immediately
+  }, [applyData]);
 
   const connect = useCallback(() => {
     try {
@@ -96,28 +166,8 @@ export function useOptionStream() {
       ws.onmessage = (evt) => {
         try {
           const data = JSON.parse(evt.data);
-          const spot    = data.spot || 0;
-          const strikes = data.strikes || {};
-
-          setChainData({
-            strikes,
-            expiry:    data.expiry,
-            atm:       data.atm || (spot ? Math.round(spot / 50) * 50 : 0),
-            connected: data.connected,
-          });
-
-          const base = computeMetrics(strikes, spot);
-          const g = data.guidance;
-          if (g && !g.warming_up) {
-            if (g.pcr != null)           base.pcr = g.pcr;
-            if (g.max_pain != null)      base.maxPain = g.max_pain;
-            if (g.atm_iv != null)        base.atmIv = g.atm_iv;
-            if (g.iv_skew != null)       base.ivSkew = g.iv_skew;
-            if (g.expected_move != null) base.expectedMove = g.expected_move;
-          }
-          setMetrics(base);
-
-          if (g) setGuidance(mapGuidance(g));
+          lastRef.current = data;
+          applyData(data, widthRef.current);
         } catch (_) {}
       };
 
@@ -131,7 +181,7 @@ export function useOptionStream() {
     } catch (err) {
       setError(String(err));
     }
-  }, []);
+  }, [applyData]);
 
   useEffect(() => {
     connect();
@@ -142,5 +192,5 @@ export function useOptionStream() {
     };
   }, [connect]);
 
-  return { chainData, metrics, guidance, isConnected, error };
+  return { chainData, metrics, guidance, isConnected, error, width, setWidth };
 }
