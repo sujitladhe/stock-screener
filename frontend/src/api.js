@@ -319,6 +319,13 @@ export const optionsApi = {
     fetch(`${API_BASE}/options/chain`, { credentials: "include" }).then(r => r.json()),
   saveEod: () =>
     fetch(`${API_BASE}/options/eod/snapshot`, { method: "POST", credentials: "include" }).then(r => r.json()),
+  getOiWindow: ({ width = 10, minutes, start } = {}, signal) => {
+    const q = new URLSearchParams({ width: String(width) });
+    if (minutes) q.set("minutes", String(minutes));
+    if (start) q.set("start", start);
+    return fetch(`${API_BASE}/options/oi-window?${q}`, { credentials: "include", signal })
+      .then(r => handleJson(r, "Could not load OI data"));
+  },
   getHistory: (date) =>
     fetch(`${API_BASE}/options/history?date=${date}`, { credentials: "include" }).then(r => r.json()),
 };

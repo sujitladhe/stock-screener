@@ -10,6 +10,7 @@ import Settings from "./pages/Settings";
 import Ignored from "./pages/Ignored";
 import MarketBreadth from "./pages/MarketBreadth";
 import OptionsDashboard from "./pages/OptionsDashboard";
+import OiDashboard from "./pages/OiDashboard";
 import ToastStack from "./components/ToastStack";
 import { getCurrentSession, logout, getIgnoredStocks, refreshSession } from "./api";
 import { useScreenerSocket } from "./hooks/useScreenerSocket";
@@ -208,7 +209,9 @@ export default function App() {
   } else if (view === "breadth") {
     page = <MarketBreadth />;
   } else if (view === "options") {
-    page = <OptionsDashboard />;
+    page = <OptionsDashboard onOpenOi={() => setView("oi")} />;
+  } else if (view === "oi") {
+    page = <OiDashboard onBack={() => setView("options")} />;
   } else {
     page = (
       <Screener
@@ -228,7 +231,7 @@ export default function App() {
 
   const dark = settings.theme === "dark" ||
     (settings.theme === "system" && window.matchMedia("(prefers-color-scheme: dark)").matches);
-  const pageTitle = NAV.find(([k]) => k === view)?.[1] || "Live";
+  const pageTitle = view === "oi" ? "OI Dashboard" : (NAV.find(([k]) => k === view)?.[1] || "Live");
 
   return (
     <div className="app">
@@ -244,8 +247,8 @@ export default function App() {
               <button
                 type="button"
                 key={key}
-                className={`navlink${view === key ? " active" : ""}`}
-                aria-current={view === key ? "page" : undefined}
+                className={`navlink${view === key || (key === "options" && view === "oi") ? " active" : ""}`}
+                aria-current={view === key || (key === "options" && view === "oi") ? "page" : undefined}
                 onClick={() => setView(key)}
               >
                 <Icon size={20} />

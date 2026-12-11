@@ -17,7 +17,7 @@ const LEGEND = [
   ["bear", "PCOV", "Put writers covering (bearish)"],
 ];
 
-export default function OptionsDashboard() {
+export default function OptionsDashboard({ onOpenOi }) {
   const { chainData, metrics, guidance, isConnected, error, width, setWidth } = useOptionStream();
 
   return (
@@ -25,6 +25,12 @@ export default function OptionsDashboard() {
       <div className="opt-topbar">
         <span className="opt-topbar__title">Option Dashboard · NIFTY</span>
         <div className="opt-topbar__right">
+          {onOpenOi && (
+            <button type="button" className="oi-open-btn" onClick={onOpenOi}>
+              <svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 15V9M7.5 15V3M12 15V7M16 15H2" /></svg>
+              OI Dashboard
+            </button>
+          )}
           <label className="opt-width-picker" title="Strikes shown above and below ATM">
             <span>Strikes ± ATM</span>
             <select value={width} onChange={(e) => setWidth(Number(e.target.value))}>

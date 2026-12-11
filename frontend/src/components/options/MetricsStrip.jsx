@@ -12,10 +12,20 @@ function fmtOI(v) {
   return v.toLocaleString("en-IN");
 }
 
+/** +45.5L / -22.4L / +12K style signed quantity */
+function fmtSigned(n) {
+  if (n == null) return "—";
+  const sign = n < 0 ? "-" : "+";
+  const a = Math.abs(n);
+  if (a >= 1_00_000) return `${sign}${(a / 1_00_000).toFixed(1)}L`;
+  if (a >= 1_000)    return `${sign}${(a / 1_000).toFixed(0)}K`;
+  return `${sign}${a.toFixed(0)}`;
+}
+
 export default function MetricsStrip({ metrics, guidance, isConnected }) {
   if (!metrics) return (
     <div className="opt-metrics-strip">
-      {Array.from({ length: 6 }, (_, i) => (
+      {Array.from({ length: 8 }, (_, i) => (
         <div key={i} className="opt-mc opt-mc--loading" />
       ))}
     </div>
@@ -24,7 +34,7 @@ export default function MetricsStrip({ metrics, guidance, isConnected }) {
   const {
     spot, pcr,
     maxCeStrike, maxPeStrike,
-    totalCeOI, totalPeOI, maxPain, width,
+    totalCeOI, totalPeOI, maxPain, width, freshOi,
   } = metrics;
 
   const pcrR = Math.round(pcr * 100) / 100;   // PCR shown to 2 decimals (0.889 -> 0.89)
@@ -35,6 +45,11 @@ export default function MetricsStrip({ metrics, guidance, isConnected }) {
   // Which side is heavier inside the band (highlights the card border)
   const ceClass = totalCeOI > totalPeOI ? "opt-mc--dn" : "";   // more calls = resistance
   const peClass = totalPeOI > totalCeOI ? "opt-mc--up" : "";   // more puts = support
+
+  const fWin = freshOi?.window_min ? `last ${freshOi.window_min} min` : "building history…";
+  // puts added = support (green); calls added = resistance (red)
+  const fpCls = !freshOi || !freshOi.put_chg ? "" : freshOi.put_chg > 0 ? "opt-mc--up" : "opt-mc--dn";
+  const fcCls = !freshOi || !freshOi.call_chg ? "" : freshOi.call_chg > 0 ? "opt-mc--dn" : "opt-mc--up";
 
   const cards = [
     {
@@ -68,6 +83,18 @@ export default function MetricsStrip({ metrics, guidance, isConnected }) {
         ? `Spot ${spot > maxPain ? "↑" : "↓"} ${Math.abs(spot - maxPain).toFixed(0)}pts`
         : "",
       cls: "",
+    },
+    {
+      label: "FRESH PUT OI",
+      value: freshOi ? `Puts ${fmtSigned(freshOi.put_chg)}` : "—",
+      sub:   `OTM puts · ${fWin}`,
+      cls:   fpCls,
+    },
+    {
+      label: "FRESH CALL OI",
+      value: freshOi ? `Calls ${fmtSigned(freshOi.call_chg)}` : "—",
+      sub:   `OTM calls · ${fWin}`,
+      cls:   fcCls,
     },
     {
       label: "OI WALLS",

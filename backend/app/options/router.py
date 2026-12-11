@@ -45,7 +45,8 @@ from app.options import option_stream as stream
 from app.options import history as history_mod
 from app.options import decision_log
 from app.options.history import history, STORE_RANGE_PTS
-from app.options.guidance import engine, EVAL_EVERY_MIN
+from app.options.guidance import engine, EVAL_EVERY_MIN, FRESH_WINDOW_MIN, fresh_oi
+from app.options.oi_window import compute_oi_window
 from app.options.eod_job import save_eod_snapshot, save_daily_summary
 from app.options.models import OptionEodSnapshot
 
@@ -103,6 +104,29 @@ def _payload_strikes(snap: dict) -> dict:
     return out
 
 
+def _live_fresh_oi(snap: dict) -> Optional[dict]:
+    """
+    Live version of the engine's Fresh OI reading: OI added(+)/removed(-) on OTM
+    puts and calls, from the live feed vs the snapshot ~30 minutes ago.
+    Same maths as the Guidance Engine's "Fresh OI" signal, but updated every push.
+    """
+    try:
+        new = history_mod.build_bucket(snap, now_ist_naive())
+        if new is None:
+            return None
+        pair = history.lookback(new, FRESH_WINDOW_MIN)
+        if pair is None:
+            return None
+        old, win = pair
+        fr = fresh_oi(new, old)
+        if fr is None:
+            return None
+        return {"put_chg": fr["put_chg"], "call_chg": fr["call_chg"], "window_min": win}
+    except Exception:
+        logger.debug("live fresh OI failed", exc_info=True)
+        return None
+
+
 def _build_payload() -> str:
     snap = stream.get_snapshot()
     spot = snap["spot"]
@@ -114,6 +138,7 @@ def _build_payload() -> str:
         "atm":       int(round(spot / 50) * 50) if spot else 0,
         "strikes":   _payload_strikes(snap),
         "guidance":  snap.get("guidance"),
+        "fresh_oi":  _live_fresh_oi(snap) if spot else None,
     })
 
 
@@ -325,6 +350,18 @@ def get_chain():
         "atm": int(round(spot / 50) * 50) if spot else 0,
         "strikes": _payload_strikes(snap), "guidance": snap.get("guidance"),
     }
+
+
+@router.get("/oi-window")
+def get_oi_window(
+    width: int = Query(default=10, description="strikes above and below ATM"),
+    minutes: Optional[int] = Query(default=None, ge=1, le=600),
+    start: Optional[str] = Query(default=None, pattern=r"^\d{1,2}:\d{2}$"),
+):
+    """OI and OI change per strike for the OI Dashboard page."""
+    if width not in (5, 10, 15, 20):
+        raise HTTPException(400, "width must be 5, 10, 15 or 20")
+    return compute_oi_window(history, width, minutes=minutes, start=start)
 
 
 @router.get("/history")

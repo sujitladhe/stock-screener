@@ -138,6 +138,7 @@ export function useOptionStream() {
       if (g.iv_skew != null)       base.ivSkew = g.iv_skew;
       if (g.expected_move != null) base.expectedMove = g.expected_move;
     }
+    base.freshOi = data.fresh_oi || null;   // live {put_chg, call_chg, window_min}
     setMetrics(base);
     if (g) setGuidance(mapGuidance(g));
   }, []);
