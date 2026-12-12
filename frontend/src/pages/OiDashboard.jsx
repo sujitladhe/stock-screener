@@ -16,14 +16,14 @@ const POLL_MS = 10_000;
 const STEP = 50;
 
 const CHIPS = [
-  { id: "5",    label: "Last 5 mins",  minutes: 5 },
-  { id: "10",   label: "Last 10 mins", minutes: 10 },
-  { id: "15",   label: "Last 15 mins", minutes: 15 },
-  { id: "30",   label: "Last 30 mins", minutes: 30 },
-  { id: "60",   label: "Last 1 hr",    minutes: 60 },
-  { id: "120",  label: "Last 2 hrs",   minutes: 120 },
-  { id: "180",  label: "Last 3 hrs",   minutes: 180 },
-  { id: "full", label: "Full day",     minutes: null },
+  { id: "5",    label: "Last 5 mins",  short: "5 min",  minutes: 5 },
+  { id: "10",   label: "Last 10 mins", short: "10 min", minutes: 10 },
+  { id: "15",   label: "Last 15 mins", short: "15 min", minutes: 15 },
+  { id: "30",   label: "Last 30 mins", short: "30 min", minutes: 30 },
+  { id: "60",   label: "Last 1 hr",    short: "1 hr",   minutes: 60 },
+  { id: "120",  label: "Last 2 hrs",   short: "2 hrs",  minutes: 120 },
+  { id: "180",  label: "Last 3 hrs",   short: "3 hrs",  minutes: 180 },
+  { id: "full", label: "Full day",     short: "Full day", minutes: null },
 ];
 
 function loadWidth() {
@@ -105,6 +105,29 @@ export default function OiDashboard({ onBack }) {
   }, [width, mode]);
 
   const view = useMemo(() => buildView(data), [data]);
+
+  /* phones: the two charts scroll sideways together, and start centred on the spot price */
+  const scrollA = useRef(null);
+  const scrollB = useRef(null);
+  const centred = useRef(false);
+  const syncing = useRef(false);
+  const hasView = !!view;
+  useEffect(() => {
+    if (!hasView || centred.current) return;
+    const a = scrollA.current;
+    if (!a) return;
+    const x = (view.spotLeft / 100) * a.scrollWidth - a.clientWidth / 2;
+    a.scrollLeft = Math.max(0, x);
+    if (scrollB.current) scrollB.current.scrollLeft = a.scrollLeft;
+    centred.current = true;
+  }, [hasView, view]);
+  const syncScroll = (from, to) => () => {
+    if (syncing.current) { syncing.current = false; return; }
+    if (to.current && from.current && to.current.scrollLeft !== from.current.scrollLeft) {
+      syncing.current = true;
+      to.current.scrollLeft = from.current.scrollLeft;
+    }
+  };
   const selStrike = view && view.rows.some((r) => r.strike === sel) ? sel : view?.callWall;
   const selRow = view?.rows.find((r) => r.strike === selStrike);
 
@@ -178,13 +201,19 @@ export default function OiDashboard({ onBack }) {
               <span><i className="oi-sw oi-sw--spot" />NIFTY spot</span>
             </div>
 
-            <div className="oi-scroll">
-              <div className="oi-plotwrap">
+            <div className="oi-chartrow">
+             <div className="oi-yaxis" aria-hidden="true">
+               <div className="oi-yaxis__plot">
+                 {view.ticks.map((t) => (
+                   <span key={t.pos} className="oi-yaxis__lbl" style={{ bottom: `${t.pos}%` }}>{t.label}</span>
+                 ))}
+               </div>
+             </div>
+             <div className="oi-scroll" ref={scrollA} onScroll={syncScroll(scrollA, scrollB)}>
+              <div className="oi-plotwrap" style={{ "--n": view.rows.length }}>
                 <div className="oi-plot">
                   {view.ticks.map((t) => (
-                    <div key={t.pos} className="oi-grid" style={{ bottom: `${t.pos}%` }}>
-                      <span className="oi-grid__lbl">{t.label}</span>
-                    </div>
+                    <div key={t.pos} className="oi-grid" style={{ bottom: `${t.pos}%` }} />
                   ))}
                   <div className="oi-cols">
                     {view.rows.map((r) => (
@@ -215,10 +244,12 @@ export default function OiDashboard({ onBack }) {
                   ))}
                 </div>
               </div>
+             </div>
             </div>
 
             <div className="oi-range">
               <span className="oi-range__time">{clock(data.start_ts)}</span>
+              <span className="oi-range__cap">Start time</span>
               <input
                 type="range"
                 className="oi-slider"
@@ -246,7 +277,8 @@ export default function OiDashboard({ onBack }) {
                     aria-pressed={active}
                     onClick={() => { setSlider(null); setMode({ kind: "chip", id: c.id }); }}
                   >
-                    {c.label}
+                    <span className="oi-chip__long">{c.label}</span>
+                    <span className="oi-chip__short">{c.short}</span>
                   </button>
                 );
               })}
@@ -258,12 +290,17 @@ export default function OiDashboard({ onBack }) {
               <h2 className="oi-card__title">What changed at each strike</h2>
               <span className="muted small">Change from {clock(data.start_ts)} to {clock(data.end_ts)}</span>
             </div>
-            <div className="oi-scroll">
-              <div className="oi-plotwrap">
+            <div className="oi-chartrow oi-chartrow--div">
+             <div className="oi-yaxis" aria-hidden="true">
+               <div className="oi-yaxis__plot oi-yaxis__plot--div">
+                 <span className="oi-yaxis__lbl oi-yaxis__lbl--top">{fmtAxis(view.divMax)}</span>
+                 <span className="oi-yaxis__lbl oi-yaxis__lbl--bot">-{fmtAxis(view.divMax)}</span>
+               </div>
+             </div>
+             <div className="oi-scroll" ref={scrollB} onScroll={syncScroll(scrollB, scrollA)}>
+              <div className="oi-plotwrap" style={{ "--n": view.rows.length }}>
                 <div className="oi-plot oi-plot--div">
                   <div className="oi-zero" />
-                  <span className="oi-grid__lbl oi-grid__lbl--top">{fmtAxis(view.divMax)}</span>
-                  <span className="oi-grid__lbl oi-grid__lbl--bot">-{fmtAxis(view.divMax)}</span>
                   <div className="oi-cols">
                     {view.rows.map((r) => (
                       <div key={r.strike} className={`oi-col oi-col--static${r.strike === selStrike ? " oi-col--sel" : ""}`}>
@@ -274,7 +311,9 @@ export default function OiDashboard({ onBack }) {
                   </div>
                 </div>
               </div>
+             </div>
             </div>
+            <p className="oi-swipehint">Swipe the chart sideways to see more strikes. Tap a bar for its numbers.</p>
 
             {selRow && (
               <div className="oi-readout">

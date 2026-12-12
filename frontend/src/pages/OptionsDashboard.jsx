@@ -20,10 +20,29 @@ const LEGEND = [
 export default function OptionsDashboard({ onOpenOi }) {
   const { chainData, metrics, guidance, isConnected, error, width, setWidth } = useOptionStream();
 
+  const spot = metrics?.spot;
+
   return (
     <div className="opt-dashboard">
+      {/* Phone-only header: live NIFTY price is always the first thing you see */}
+      <div className="opt-phonehead">
+        <div className="opt-phonehead__spot">
+          <span className="opt-phonehead__name">NIFTY</span>
+          <span className="opt-phonehead__price">
+            {spot ? spot.toLocaleString("en-IN", { maximumFractionDigits: 2 }) : "—"}
+          </span>
+        </div>
+        <div className="opt-phonehead__meta">
+          <span className="opt-live-pill">
+            <span className={`opt-conn-dot ${isConnected ? "opt-conn-dot--on" : "opt-conn-dot--off"}`} />
+            {isConnected ? "Live" : error ? "Error" : "Connecting…"}
+          </span>
+          {chainData.expiry && <span className="opt-phonehead__expiry">Expiry {chainData.expiry}</span>}
+        </div>
+      </div>
+
       <div className="opt-topbar">
-        <span className="opt-topbar__title">Option Dashboard · NIFTY</span>
+        <span className="opt-topbar__title opt-desk-only">Option Dashboard · NIFTY</span>
         <div className="opt-topbar__right">
           {onOpenOi && (
             <button type="button" className="oi-open-btn" onClick={onOpenOi}>
@@ -37,12 +56,14 @@ export default function OptionsDashboard({ onOpenOi }) {
               {WIDTH_OPTIONS.map((n) => <option key={n} value={n}>{n}</option>)}
             </select>
           </label>
-          <span className={`opt-conn-dot ${isConnected ? "opt-conn-dot--on" : "opt-conn-dot--off"}`} />
-          <span className="opt-conn-label">
+          <span className="opt-desk-only opt-conn-dot-wrap">
+            <span className={`opt-conn-dot ${isConnected ? "opt-conn-dot--on" : "opt-conn-dot--off"}`} />
+          </span>
+          <span className="opt-conn-label opt-desk-only">
             {isConnected ? "Live" : error ? "Error" : "Connecting…"}
           </span>
           {chainData.expiry && (
-            <span className="opt-expiry-chip">Expiry: {chainData.expiry}</span>
+            <span className="opt-expiry-chip opt-desk-only">Expiry: {chainData.expiry}</span>
           )}
         </div>
       </div>
@@ -66,7 +87,7 @@ export default function OptionsDashboard({ onOpenOi }) {
                 </span>
               )}
             </div>
-            <div className="opt-chain-badges">
+            <div className="opt-chain-badges opt-desk-only">
               {LEGEND.map(([cls, label, tip]) => (
                 <span key={label} className={`opt-badge opt-badge--${cls}`} title={tip}>{label}</span>
               ))}

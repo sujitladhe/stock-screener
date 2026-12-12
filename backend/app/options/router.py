@@ -152,7 +152,11 @@ async def _broadcast_loop() -> None:
         await asyncio.sleep(BROADCAST_INTERVAL_S)
         if not _ws_clients:
             continue
-        payload = _build_payload()
+        try:
+            payload = _build_payload()
+        except Exception:
+            logger.exception("Could not build the live option payload - will retry")
+            continue
         dead: Set[WebSocket] = set()
         for ws in list(_ws_clients):
             try:
@@ -259,6 +263,19 @@ async def _recorder_loop(db_factory) -> None:
             await _recorder_tick(db_factory)
         except Exception:
             logger.exception("Recorder tick failed")
+
+
+def refresh_angel_login() -> None:
+    """
+    Fresh Angel One login + reconnect of the live option feed.
+    Called by POST /auth/refresh (the top-bar refresh button) right after the
+    Ventura relogin. Raises if the Angel One login fails.
+    """
+    from app.database import SessionLocal
+    with SessionLocal() as db:
+        tokens, smap = _ensure_current_master(db)
+        stream.load_strike_map(smap)
+    stream.relogin_and_restart(tokens, smap, SessionLocal)
 
 
 # ---------------------------------------------------------------------------

@@ -247,6 +247,7 @@ export default function App() {
               <button
                 type="button"
                 key={key}
+                data-nav={key}
                 className={`navlink${view === key || (key === "options" && view === "oi") ? " active" : ""}`}
                 aria-current={view === key || (key === "options" && view === "oi") ? "page" : undefined}
                 onClick={() => setView(key)}

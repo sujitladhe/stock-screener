@@ -342,6 +342,23 @@ def stop_stream(wait: bool = False) -> None:
     logger.info("Option stream stop requested.")
 
 
+def relogin_and_restart(tokens: List[str], strike_map: dict, db_factory) -> None:
+    """
+    Forces a fresh Angel One login, then restarts the live feed on the new session.
+
+    The login happens FIRST: if it fails this raises and the feed that is already
+    running is left untouched. Also refreshes the stored Angel One session that the
+    REST calls (candles etc.) use, since both share the AngelSession row.
+    """
+    _get_credentials(db_factory, force_fresh=True)
+    stop_stream(wait=True)
+    if _ws_thread and _ws_thread.is_alive():
+        raise RuntimeError("The old option stream did not stop in time - please try again in a minute.")
+    with _lock:
+        option_chain_state["connected"] = False
+    start_stream(tokens, strike_map, db_factory)
+
+
 def get_snapshot() -> dict:
     with _lock:
         import copy

@@ -5,13 +5,15 @@ Flow:
   POST /auth/login    — user submits Ventura credentials, session cookie set.
   POST /auth/logout   — deactivates session, clears cookie.
   GET  /auth/me       — returns client_id if logged in.
-  POST /auth/refresh  — always forces a fresh Ventura relogin.
+  POST /auth/refresh  — always forces a fresh Ventura relogin, then also a fresh
+                        Angel One login + reconnect of the live option feed.
                         Our local expiry check cannot detect all cases where
                         Ventura has invalidated the token server-side before
                         our stored auth_expiry, so we always relogin here
                         rather than trusting the local check.
 """
 
+import logging
 from datetime import datetime, timedelta
 
 from fastapi import APIRouter, Depends, HTTPException, Response, Cookie
@@ -25,6 +27,8 @@ from app.security import encrypt, generate_session_token
 from app import ventura_client
 from app.dependencies import get_current_session
 from app.session_service import token_needs_refresh, ensure_fresh_token, refresh_session_token
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
@@ -143,9 +147,21 @@ def refresh_session(
     session_row.last_active_at = datetime.utcnow()
     db.commit()
 
+    # Same click also re-logs in to Angel One and reconnects the live option feed.
+    # A failure here must NOT fail the Ventura refresh - it is reported separately.
+    angel = {"ok": False, "message": ""}
+    try:
+        from app.options.router import refresh_angel_login
+        refresh_angel_login()
+        angel = {"ok": True, "message": ""}
+    except Exception as e:
+        logger.warning(f"Angel One relogin from refresh button failed: {e}")
+        angel = {"ok": False, "message": str(e)[:200]}
+
     return {
         "client_id": session_row.client_id,
         "refreshed": True,
+        "angel": angel,
     }
 
 

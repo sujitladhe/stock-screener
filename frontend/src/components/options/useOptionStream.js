@@ -19,6 +19,8 @@ const WS_URL = `${location.protocol === "https:" ? "wss" : "ws"}://${location.ho
 const RECONNECT_DELAY = 3000;
 const PING_INTERVAL   = 20000;
 const STRIKE_STEP = 50;
+const FEED_FRESH_S = 60;      // spot tick older than this = feed treated as not live
+const MSG_TIMEOUT_MS = 6000;  // no push from the server for this long = not live
 export const WIDTH_OPTIONS = [5, 10, 15, 20];   // strikes above AND below ATM
 const WIDTH_KEY = "opt.strikeWidth";
 
@@ -115,7 +117,9 @@ export function useOptionStream() {
   const [chainData,    setChainData]    = useState({ strikes: {}, expiry: null, atm: 0 });
   const [metrics,      setMetrics]      = useState(null);
   const [guidance,     setGuidance]     = useState(null);
-  const [isConnected,  setIsConnected]  = useState(false);
+  const [wsOpen,       setWsOpen]       = useState(false);   // browser <-> our server
+  const [feedLive,     setFeedLive]     = useState(false);   // data is actually flowing
+  const lastMsgRef = useRef(0);
   const [error,        setError]        = useState(null);
 
   const wsRef        = useRef(null);
@@ -123,6 +127,10 @@ export function useOptionStream() {
   const reconnectRef = useRef(null);
 
   const applyData = useCallback((data, w) => {
+    // Live = the server says the Angel One feed is connected AND spot ticked recently.
+    const age = data.timestamp ? (Date.now() - Date.parse(data.timestamp + "Z")) / 1000 : Infinity;
+    setFeedLive(!!data.connected && age <= FEED_FRESH_S);
+
     const spot = data.spot || 0;
     const atm  = data.atm || (spot ? Math.round(spot / 50) * 50 : 0);
     const strikes = filterStrikes(data.strikes || {}, atm, w);
@@ -157,7 +165,7 @@ export function useOptionStream() {
       wsRef.current = ws;
 
       ws.onopen = () => {
-        setIsConnected(true);
+        setWsOpen(true);
         setError(null);
         pingRef.current = setInterval(() => {
           if (ws.readyState === WebSocket.OPEN) ws.send("ping");
@@ -167,6 +175,7 @@ export function useOptionStream() {
       ws.onmessage = (evt) => {
         try {
           const data = JSON.parse(evt.data);
+          lastMsgRef.current = Date.now();
           lastRef.current = data;
           applyData(data, widthRef.current);
         } catch (_) {}
@@ -175,7 +184,7 @@ export function useOptionStream() {
       ws.onerror = () => setError("Connection error");
 
       ws.onclose = () => {
-        setIsConnected(false);
+        setWsOpen(false);
         clearInterval(pingRef.current);
         reconnectRef.current = setTimeout(connect, RECONNECT_DELAY);
       };
@@ -183,6 +192,14 @@ export function useOptionStream() {
       setError(String(err));
     }
   }, [applyData]);
+
+  // If the server stops pushing, the light must go off by itself.
+  useEffect(() => {
+    const t = setInterval(() => {
+      if (Date.now() - lastMsgRef.current > MSG_TIMEOUT_MS) setFeedLive(false);
+    }, 2000);
+    return () => clearInterval(t);
+  }, []);
 
   useEffect(() => {
     connect();
@@ -193,5 +210,7 @@ export function useOptionStream() {
     };
   }, [connect]);
 
-  return { chainData, metrics, guidance, isConnected, error, width, setWidth };
+  // isConnected = data is really flowing (drives the green light).
+  // wsOpen && !isConnected = our server is reachable but the Angel One feed is down or idle.
+  return { chainData, metrics, guidance, isConnected: feedLive, wsOpen, error, width, setWidth };
 }

@@ -56,7 +56,7 @@ export default function MetricsStrip({ metrics, guidance, isConnected }) {
       label: "NIFTY SPOT",
       value: spot ? spot.toLocaleString("en-IN", { maximumFractionDigits: 2 }) : "—",
       sub:   isConnected ? "● Live" : "○ Offline",
-      cls:   isConnected ? "opt-mc--live" : "opt-mc--offline",
+      cls:   `opt-mc--spot ${isConnected ? "opt-mc--live" : "opt-mc--offline"}`,
     },
     {
       label: `CE OI (ATM±${width})`,
