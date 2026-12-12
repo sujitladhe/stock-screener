@@ -73,7 +73,7 @@ export default function OptionChain({ chainData, guidance }) {
   const centered = useRef(false);
 
   const sortedStrikes = useMemo(
-    () => Object.keys(strikes).map(Number).sort((a, b) => b - a),
+    () => Object.keys(strikes).map(Number).sort((a, b) => a - b),
     [strikes]
   );
 
@@ -89,13 +89,13 @@ export default function OptionChain({ chainData, guidance }) {
   // On phones, scroll the ATM row into the middle once when data first arrives
   const hasRows = sortedStrikes.length > 0;
   useEffect(() => {
-    if (!isMobile || !hasRows || centered.current) return;
+    if (!hasRows || centered.current) return;
     const body = bodyRef.current;
-    const row = body?.querySelector(".opt-mrow--atm");
+    const row = body?.querySelector(".opt-mrow--atm, .opt-drow--atm");
     if (!body || !row) return;
     body.scrollTop = row.offsetTop - body.clientHeight / 2 + row.offsetHeight / 2;
     centered.current = true;
-  }, [isMobile, hasRows, atm]);
+  }, [hasRows, atm]);
 
   if (sortedStrikes.length === 0) {
     return <div className="opt-chain-empty">Waiting for option chain data…</div>;
@@ -189,7 +189,7 @@ export default function OptionChain({ chainData, guidance }) {
         <span>Volume</span>
       </div>
 
-      <div className="opt-chain-body">
+      <div className="opt-chain-body" ref={bodyRef}>
         {sortedStrikes.map((strike) => {
           const ce = strikes[strike]?.ce;
           const pe = strikes[strike]?.pe;
