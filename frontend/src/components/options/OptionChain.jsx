@@ -170,16 +170,23 @@ export default function OptionChain({ chainData, guidance }) {
 
   return (
     <div className="opt-chain-wrap">
-      <div className="opt-chain-hdr opt-crow">
-        <span>CE Signal</span>
-        <span>CE OI</span>
-        <span>Vol / V:OI</span>
-        <span>CE LTP</span>
-        <span className="opt-strike-col">STRIKE</span>
-        <span>PE LTP</span>
-        <span>Vol / V:OI</span>
-        <span>PE OI</span>
-        <span>PE Signal</span>
+      <div className="opt-dhdr">
+        <span className="opt-dhdr__ce">Calls (CE)</span>
+        <span />
+        <span />
+        <span className="opt-dhdr__k">Strike</span>
+        <span />
+        <span />
+        <span className="opt-dhdr__pe">Puts (PE)</span>
+      </div>
+      <div className="opt-dsub">
+        <span>Volume</span>
+        <span>Open interest · change</span>
+        <span>Price</span>
+        <span />
+        <span>Price</span>
+        <span>Open interest · change</span>
+        <span>Volume</span>
       </div>
 
       <div className="opt-chain-body">
@@ -188,63 +195,46 @@ export default function OptionChain({ chainData, guidance }) {
           const pe = strikes[strike]?.pe;
           const ceSig = strikeSignals[strike]?.ce;
           const peSig = strikeSignals[strike]?.pe;
-
           const isAtm = strike === atm;
+          const cePct = maxCeOI > 0 ? ((ce?.oi || 0) / maxCeOI) * 100 : 0;
+          const pePct = maxPeOI > 0 ? ((pe?.oi || 0) / maxPeOI) * 100 : 0;
+          const ceC = chgText(ceSig), peC = chgText(peSig);
 
           return (
-            <div
-              key={strike}
-              className={["opt-crow", isAtm ? "opt-crow--atm" : ""].filter(Boolean).join(" ")}
-            >
-              <span className="opt-cell opt-cell--signal">
-                <SignalBadge cls={ceSig?.css} label={ceSig?.label} />
-                {ceSig?.oi_chg_pct != null && (
-                  <span className={`opt-oi-chg ${ceSig.oi_chg_pct >= 0 ? "up" : "dn"}`}>
-                    {ceSig.oi_chg_pct > 0 ? "+" : ""}{ceSig.oi_chg_pct.toFixed(1)}%
-                  </span>
-                )}
-              </span>
-
-              <span className="opt-cell opt-cell--oi">
-                <OIBar oi={ce?.oi || 0} maxOI={maxCeOI} side="ce" />
-              </span>
-
-              <span className="opt-cell opt-cell--vol">
+            <div key={strike} className={`opt-drow${isAtm ? " opt-drow--atm" : ""}`}>
+              <span className="opt-d-vol">
                 <span>{fmtOI(ce?.volume)}</span>
                 {ce?.voi != null && (
-                  <span className={`opt-voi ${ce.voi > 0.5 ? "opt-voi--hot" : ""}`}>
-                    V:OI {fmtVOI(ce.voi)}
+                  <span className={`opt-voi ${ce.voi > 0.5 ? "opt-voi--hot" : ""}`} title="Volume compared with open interest">
+                    {fmtVOI(ce.voi)}x OI
                   </span>
                 )}
               </span>
 
-              <span className="opt-cell opt-cell--ltp opt-cell--ce-ltp">{fmtLTP(ce?.ltp)}</span>
+              <span className="opt-d-oi opt-d-oi--ce" style={{ "--pct": `${cePct}%` }}>
+                <span className="opt-d-oi__num">{fmtOI(ce?.oi)}</span>
+                {ceC && <span className={`opt-oi-chg ${ceSig.oi_chg_pct >= 0 ? "up" : "dn"}`}>{ceC}</span>}
+              </span>
 
-              <span className={`opt-cell opt-strike-col ${isAtm ? "opt-atm-label" : ""}`}>
+              <span className="opt-d-ltp opt-d-ltp--ce">{fmtLTP(ce?.ltp)}</span>
+
+              <span className="opt-d-strike">
                 {strike}
                 {isAtm && <span className="opt-atm-tag">ATM</span>}
               </span>
 
-              <span className="opt-cell opt-cell--ltp opt-cell--pe-ltp">{fmtLTP(pe?.ltp)}</span>
+              <span className="opt-d-ltp opt-d-ltp--pe">{fmtLTP(pe?.ltp)}</span>
 
-              <span className="opt-cell opt-cell--vol">
+              <span className="opt-d-oi opt-d-oi--pe" style={{ "--pct": `${pePct}%` }}>
+                <span className="opt-d-oi__num">{fmtOI(pe?.oi)}</span>
+                {peC && <span className={`opt-oi-chg ${peSig.oi_chg_pct >= 0 ? "up" : "dn"}`}>{peC}</span>}
+              </span>
+
+              <span className="opt-d-vol opt-d-vol--pe">
                 <span>{fmtOI(pe?.volume)}</span>
                 {pe?.voi != null && (
-                  <span className={`opt-voi ${pe.voi > 0.5 ? "opt-voi--hot" : ""}`}>
-                    V:OI {fmtVOI(pe.voi)}
-                  </span>
-                )}
-              </span>
-
-              <span className="opt-cell opt-cell--oi">
-                <OIBar oi={pe?.oi || 0} maxOI={maxPeOI} side="pe" />
-              </span>
-
-              <span className="opt-cell opt-cell--signal">
-                <SignalBadge cls={peSig?.css} label={peSig?.label} />
-                {peSig?.oi_chg_pct != null && (
-                  <span className={`opt-oi-chg ${peSig.oi_chg_pct >= 0 ? "up" : "dn"}`}>
-                    {peSig.oi_chg_pct > 0 ? "+" : ""}{peSig.oi_chg_pct.toFixed(1)}%
+                  <span className={`opt-voi ${pe.voi > 0.5 ? "opt-voi--hot" : ""}`} title="Volume compared with open interest">
+                    {fmtVOI(pe.voi)}x OI
                   </span>
                 )}
               </span>
