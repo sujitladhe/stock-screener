@@ -297,10 +297,8 @@ export async function placeStoplossOrder(payload) {
 
 // --- Market Breadth ---
 
-export async function getMarketBreadth(days = 90) {
-  const url = new URL(`${API_BASE}/market-breadth`);
-  url.searchParams.set("days", days);
-  const res = await fetch(url, { credentials: "include" });
+export async function getMarketBreadth() {
+  const res = await fetch(`${API_BASE}/market-breadth`, { credentials: "include" });
   return handleJson(res, "Failed to load market breadth data");
 }
 

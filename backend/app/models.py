@@ -72,10 +72,9 @@ class Instrument(Base):
 
     angel_symbol_token = Column(String, nullable=True)
 
-    # Added in migration 0007: tracks the calendar date sync_daily_candles.py
-    # last ran for this stock. Used to skip stocks already synced today so
-    # a second run on the same day is nearly instant (no API calls).
-    candles_last_synced_date = Column(Date, nullable=True)
+    # Added in migration 0013: True for stocks that have stock futures/options
+    # (F&O). Refreshed daily by scripts/sync_fno_candles.py.
+    is_fno = Column(Boolean, nullable=False, default=False, server_default="false")
 
 
 class AngelSession(Base):
@@ -285,19 +284,15 @@ class IgnoredStock(Base):
     ignored_at = Column(DateTime, default=now_ist_naive)
 
 
-class DailyCandle(Base):
+class FnoDailyCandle(Base):
     """
-    ONE row per stock per trading day — OHLCV candle data.
-    Added in migration 0006. Populated by scripts/sync_daily_candles.py.
-
-    First run per stock fetches ~365 trading days of history.
-    Subsequent daily runs fetch only the missing days (incremental).
-    Use this table for DB-level scans (volume breakouts, price patterns, etc.)
-    without needing live tick data.
+    ONE row per F&O stock per trading day (OHLCV). Added in migration 0013.
+    Populated after market close by scripts/sync_fno_candles.py. The Market
+    Breadth page compares live prices against the latest row before today.
     """
-    __tablename__ = "daily_candles"
+    __tablename__ = "fno_daily_candles"
     __table_args__ = (
-        UniqueConstraint("instrument_id", "candle_date", name="uq_instrument_candle_date"),
+        UniqueConstraint("instrument_id", "candle_date", name="uq_fno_instrument_candle_date"),
     )
 
     id = Column(Integer, primary_key=True, autoincrement=True)
