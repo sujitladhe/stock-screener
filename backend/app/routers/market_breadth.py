@@ -1,29 +1,28 @@
 """
-routers/market_breadth.py — live F&O market breadth.
+routers/market_breadth.py — daily F&O open interest breadth.
 
-GET /market-breadth
-  advances / declines vs previous close, plus F&O stocks trading above the
-  previous trading day's high and below its low (stocks inside the range
-  are ignored).
+GET /market-breadth                    -> latest saved day
+GET /market-breadth?date=2026-12-24    -> that day
 """
 
-from fastapi import APIRouter, Depends, HTTPException
+from datetime import date
+from typing import Optional
+
+from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app.dependencies import get_current_session
 from app.models import UserSession
-from app import fno_service
+from app import oi_breadth_service
 
 router = APIRouter(prefix="/market-breadth", tags=["market_breadth"])
 
 
 @router.get("")
 def get_market_breadth(
+    day: Optional[date] = Query(None, alias="date"),
     db: Session = Depends(get_db),
     _: UserSession = Depends(get_current_session),
 ):
-    try:
-        return fno_service.get_live_breadth(db)
-    except Exception as e:
-        raise HTTPException(status_code=502, detail=f"Could not fetch live prices: {e}")
+    return oi_breadth_service.get_breadth(db, day)

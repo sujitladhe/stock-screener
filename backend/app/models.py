@@ -72,10 +72,6 @@ class Instrument(Base):
 
     angel_symbol_token = Column(String, nullable=True)
 
-    # Added in migration 0013: True for stocks that have stock futures/options
-    # (F&O). Refreshed daily by scripts/sync_fno_candles.py.
-    is_fno = Column(Boolean, nullable=False, default=False, server_default="false")
-
 
 class AngelSession(Base):
     __tablename__ = "angel_session"
@@ -284,24 +280,28 @@ class IgnoredStock(Base):
     ignored_at = Column(DateTime, default=now_ist_naive)
 
 
-class FnoDailyCandle(Base):
+class FnoOiDaily(Base):
     """
-    ONE row per F&O stock per trading day (OHLCV). Added in migration 0013.
-    Populated after market close by scripts/sync_fno_candles.py. The Market
-    Breadth page compares live prices against the latest row before today.
+    ONE row per F&O stock per trading day: total call / put open interest over
+    11 strikes (ATM +/- 5). Added in migration 0014. Filled after market close
+    by scripts/sync_fno_oi.py. Strike-wise OI is deliberately not stored.
     """
-    __tablename__ = "fno_daily_candles"
+    __tablename__ = "fno_oi_daily"
     __table_args__ = (
-        UniqueConstraint("instrument_id", "candle_date", name="uq_fno_instrument_candle_date"),
+        UniqueConstraint("trade_date", "trading_symbol", name="uq_fno_oi_date_symbol"),
     )
 
     id = Column(Integer, primary_key=True, autoincrement=True)
-    instrument_id = Column(Integer, nullable=False, index=True)
-    trading_symbol = Column(String, nullable=False, index=True)
-    candle_date = Column(Date, nullable=False, index=True)
-    open = Column(Numeric, nullable=False)
-    high = Column(Numeric, nullable=False)
-    low = Column(Numeric, nullable=False)
-    close = Column(Numeric, nullable=False)
-    volume = Column(BigInteger, nullable=False)
+    trade_date = Column(Date, nullable=False, index=True)
+    trading_symbol = Column(String, nullable=False)
+    expiry = Column(Date, nullable=False)
+    spot = Column(Numeric, nullable=False)
+    atm_strike = Column(Numeric, nullable=False)
+    total_call_oi = Column(BigInteger, nullable=False)
+    total_put_oi = Column(BigInteger, nullable=False)
+    diff_pct = Column(Numeric, nullable=True)      # +ve = calls higher, -ve = puts higher
+    resistance_strike = Column(Numeric, nullable=True)
+    resistance_oi = Column(BigInteger, nullable=True)
+    support_strike = Column(Numeric, nullable=True)
+    support_oi = Column(BigInteger, nullable=True)
     created_at = Column(DateTime, default=datetime.utcnow)
